@@ -1,0 +1,460 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>图片转提示词 - AI 图像分析</title>
+<style>
+* {
+    margin: 0;
+    padding: 0;
+    box-sizing: border-box;
+}
+body {
+    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    background: linear-gradient(135deg, #0f0c29, #302b63, #24243e);
+    min-height: 100vh;
+    color: #e0e0e0;
+}
+.container {
+    max-width: 900px;
+    margin: 0 auto;
+    padding: 40px 20px;
+}
+header {
+    text-align: center;
+    margin-bottom: 40px;
+}
+header h1 {
+    font-size: 2.2rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, #a78bfa, #60a5fa, #34d399);
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    background-clip: text;
+    margin-bottom: 8px;
+}
+header p {
+    color: #94a3b8;
+    font-size: 1rem;
+}
+.upload-zone {
+    border: 2px dashed #4b5563;
+    border-radius: 16px;
+    padding: 48px 24px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    background: rgba(255,255,255,0.03);
+    backdrop-filter: blur(10px);
+    margin-bottom: 24px;
+}
+.upload-zone:hover,
+.upload-zone.drag-over {
+    border-color: #a78bfa;
+    background: rgba(139,92,246,0.08);
+    transform: translateY(-2px);
+}
+.upload-zone.has-image {
+    padding: 16px;
+    border-style: solid;
+    border-color: #34d399;
+}
+.upload-icon {
+    font-size: 48px;
+    margin-bottom: 16px;
+}
+.upload-zone h3 {
+    font-size: 1.1rem;
+    color: #cbd5e1;
+    margin-bottom: 8px;
+}
+.upload-zone p {
+    color: #64748b;
+    font-size: 0.85rem;
+}
+#image-preview {
+    max-width: 100%;
+    max-height: 300px;
+    border-radius: 12px;
+    display: none;
+    margin: 0 auto;
+}
+.btn {
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+    padding: 12px 28px;
+    border: none;
+    border-radius: 12px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: all 0.2s ease;
+}
+.btn-primary {
+    background: linear-gradient(135deg, #8b5cf6, #6366f1);
+    color: white;
+    width: 100%;
+    justify-content: center;
+    margin-top: 16px;
+}
+.btn-primary:hover {
+    transform: translateY(-1px);
+    box-shadow: 0 8px 25px rgba(139,92,246,0.3);
+}
+.btn-primary:disabled {
+    opacity: 0.5;
+    cursor: not-allowed;
+    transform: none;
+}
+.btn-copy {
+    background: rgba(255,255,255,0.1);
+    color: #cbd5e1;
+    padding: 8px 16px;
+    font-size: 0.85rem;
+}
+.btn-copy:hover {
+    background: rgba(255,255,255,0.2);
+}
+.btn-actions {
+    display: flex;
+    gap: 12px;
+    margin-top: 16px;
+}
+.btn-actions .btn {
+    flex: 1;
+    justify-content: center;
+}
+.result-section {
+    display: none;
+    margin-top: 32px;
+}
+.result-section.show {
+    display: block;
+    animation: fadeIn 0.4s ease;
+}
+@keyframes fadeIn {
+    from { opacity: 0; transform: translateY(12px); }
+    to { opacity: 1; transform: translateY(0); }
+}
+.result-header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 16px;
+}
+.result-header h2 {
+    font-size: 1.2rem;
+    color: #e2e8f0;
+}
+.result-card {
+    background: rgba(255,255,255,0.05);
+    border: 1px solid rgba(255,255,255,0.1);
+    border-radius: 16px;
+    padding: 24px;
+    backdrop-filter: blur(10px);
+}
+.json-view {
+    background: rgba(0,0,0,0.4);
+    border-radius: 12px;
+    padding: 20px;
+    overflow-x: auto;
+    font-family: "JetBrains Mono", "Fira Code", "Consolas", monospace;
+    font-size: 0.82rem;
+    line-height: 1.6;
+    white-space: pre-wrap;
+    word-break: break-all;
+    max-height: 500px;
+    overflow-y: auto;
+}
+.json-view.pretty {
+    white-space: pre;
+}
+.json-key { color: #93c5fd; }
+.json-string { color: #86efac; }
+.json-number { color: #fde68a; }
+.json-boolean { color: #c084fc; }
+.json-null { color: #94a3b8; }
+.loading {
+    display: none;
+    text-align: center;
+    padding: 40px;
+}
+.loading.show {
+    display: block;
+}
+.spinner {
+    width: 48px;
+    height: 48px;
+    border: 3px solid rgba(139,92,246,0.2);
+    border-top-color: #8b5cf6;
+    border-radius: 50%;
+    animation: spin 0.8s linear infinite;
+    margin: 0 auto 16px;
+}
+@keyframes spin {
+    to { transform: rotate(360deg); }
+}
+.loading p {
+    color: #94a3b8;
+}
+.error-msg {
+    background: rgba(239,68,68,0.15);
+    border: 1px solid rgba(239,68,68,0.3);
+    color: #fca5a5;
+    padding: 16px;
+    border-radius: 12px;
+    margin-top: 16px;
+    display: none;
+}
+.warning-msg {
+    background: rgba(251,191,36,0.15);
+    border: 1px solid rgba(251,191,36,0.3);
+    color: #fde68a;
+    padding: 12px 16px;
+    border-radius: 12px;
+    margin-top: 12px;
+    font-size: 0.9rem;
+}
+.hidden {
+    display: none !important;
+}
+@media (max-width: 640px) {
+    .container { padding: 20px 12px; }
+    header h1 { font-size: 1.6rem; }
+    .upload-zone { padding: 32px 16px; }
+}
+</style>
+</head>
+<body>
+<div class="container">
+    <header>
+        <h1>🖼️ 图片转提示词</h1>
+        <p>上传图片，AI 自动分析并生成结构化提示词</p>
+    </header>
+
+    <div class="upload-zone" id="uploadZone">
+        <div id="uploadContent">
+            <div class="upload-icon">📤</div>
+            <h3>点击上传或拖拽图片到此处</h3>
+            <p>支持 JPG / PNG / WebP，最大 16MB</p>
+        </div>
+        <img id="image-preview" alt="预览">
+        <input type="file" id="fileInput" accept="image/*" class="hidden">
+    </div>
+
+    <button class="btn btn-primary hidden" id="analyzeBtn" disabled>
+        <span>🔍</span> 开始分析
+    </button>
+
+    <div class="loading" id="loading">
+        <div class="spinner"></div>
+        <p>AI 正在分析图片...</p>
+    </div>
+
+    <div class="error-msg" id="errorMsg"></div>
+
+    <div class="result-section" id="resultSection">
+        <div class="result-header">
+            <h2>📋 生成的提示词</h2>
+            <div class="btn-actions" style="margin-top:0;width:auto;">
+                <button class="btn btn-copy" id="copyBtn">📋 复制JSON</button>
+                <button class="btn btn-copy" id="toggleViewBtn">🔄 切换视图</button>
+            </div>
+        </div>
+        <div class="result-card">
+            <div class="json-view" id="jsonOutput"></div>
+        </div>
+    </div>
+</div>
+
+<script>
+const uploadZone = document.getElementById("uploadZone");
+const fileInput = document.getElementById("fileInput");
+const imagePreview = document.getElementById("image-preview");
+const uploadContent = document.getElementById("uploadContent");
+const analyzeBtn = document.getElementById("analyzeBtn");
+const loading = document.getElementById("loading");
+const errorMsg = document.getElementById("errorMsg");
+const resultSection = document.getElementById("resultSection");
+const jsonOutput = document.getElementById("jsonOutput");
+const copyBtn = document.getElementById("copyBtn");
+const toggleViewBtn = document.getElementById("toggleViewBtn");
+
+let selectedFile = null;
+let currentRawJson = "";
+let prettyMode = false;
+
+uploadZone.addEventListener("click", () => fileInput.click());
+uploadZone.addEventListener("dragover", (e) => {
+    e.preventDefault();
+    uploadZone.classList.add("drag-over");
+});
+uploadZone.addEventListener("dragleave", () => {
+    uploadZone.classList.remove("drag-over");
+});
+uploadZone.addEventListener("drop", (e) => {
+    e.preventDefault();
+    uploadZone.classList.remove("drag-over");
+    const files = e.dataTransfer.files;
+    if (files.length > 0) handleFile(files[0]);
+});
+fileInput.addEventListener("change", () => {
+    if (fileInput.files.length > 0) handleFile(fileInput.files[0]);
+});
+
+function handleFile(file) {
+    if (!file.type.startsWith("image/")) {
+        showError("请上传图片文件");
+        return;
+    }
+    selectedFile = file;
+    const reader = new FileReader();
+    reader.onload = (e) => {
+        imagePreview.src = e.target.result;
+        imagePreview.style.display = "block";
+        uploadContent.classList.add("hidden");
+        uploadZone.classList.add("has-image");
+        analyzeBtn.classList.remove("hidden");
+        analyzeBtn.disabled = false;
+        resultSection.classList.remove("show");
+        errorMsg.style.display = "none";
+    };
+    reader.readAsDataURL(file);
+}
+
+analyzeBtn.addEventListener("click", async () => {
+    if (!selectedFile) return;
+
+    analyzeBtn.disabled = true;
+    loading.classList.add("show");
+    errorMsg.style.display = "none";
+    resultSection.classList.remove("show");
+
+    const formData = new FormData();
+    formData.append("image", selectedFile);
+
+    try {
+        const resp = await fetch("/api/analyze", {
+            method: "POST",
+            body: formData,
+        });
+        const data = await resp.json();
+
+        if (data.error) {
+            showError(data.error);
+        } else {
+            currentRawJson = data.raw;
+            prettyMode = false;
+            updateJsonDisplay();
+            resultSection.classList.add("show");
+            if (data.warning) {
+                const warnDiv = document.createElement("div");
+                warnDiv.className = "warning-msg";
+                warnDiv.textContent = data.warning;
+                resultSection.appendChild(warnDiv);
+            }
+        }
+    } catch (err) {
+        showError("网络请求失败: " + err.message);
+    } finally {
+        loading.classList.remove("show");
+        analyzeBtn.disabled = false;
+    }
+});
+
+function updateJsonDisplay() {
+    const text = currentRawJson;
+    if (prettyMode) {
+        try {
+            const parsed = JSON.parse(text);
+            jsonOutput.innerHTML = syntaxHighlight(JSON.stringify(parsed, null, 2));
+            jsonOutput.classList.add("pretty");
+        } catch {
+            jsonOutput.innerHTML = syntaxHighlight(text);
+            jsonOutput.classList.remove("pretty");
+        }
+    } else {
+        jsonOutput.innerHTML = syntaxHighlight(text);
+        jsonOutput.classList.remove("pretty");
+    }
+}
+
+function syntaxHighlight(json) {
+    return json
+        .replace(/&/g, "&amp;")
+        .replace(/</g, "&lt;")
+        .replace(/>/g, "&gt;")
+        .replace(
+            /("(\\u[\da-fA-F]{4}|\\[^u]|[^"\\])*"(\s*:)?|\b(true|false|null)\b|-?\d+(?:\.\d*)?(?:[eE][+\-]?\d+)?)/g,
+            (match) => {
+                let cls = "json-number";
+                if (/^"/.test(match)) {
+                    if (/:$/.test(match)) {
+                        cls = "json-key";
+                    } else {
+                        cls = "json-string";
+                    }
+                } else if (/true|false/.test(match)) {
+                    cls = "json-boolean";
+                } else if (/null/.test(match)) {
+                    cls = "json-null";
+                }
+                return `<span class="${cls}">${match}</span>`;
+            }
+        );
+}
+
+copyBtn.addEventListener("click", () => {
+    if (!currentRawJson) {
+        copyBtn.textContent = "⚠️ 无内容";
+        setTimeout(() => copyBtn.textContent = "📋 复制JSON", 1500);
+        return;
+    }
+    // 优先使用 clipboard API
+    if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(currentRawJson).then(() => {
+            copyBtn.textContent = "✅ 已复制";
+            setTimeout(() => copyBtn.textContent = "📋 复制JSON", 2000);
+        }).catch(() => {
+            fallbackCopy(currentRawJson);
+        });
+    } else {
+        fallbackCopy(currentRawJson);
+    }
+});
+
+function fallbackCopy(text) {
+    const textarea = document.createElement("textarea");
+    textarea.value = text;
+    textarea.style.position = "fixed";
+    textarea.style.left = "-9999px";
+    textarea.style.top = "-9999px";
+    document.body.appendChild(textarea);
+    textarea.focus();
+    textarea.select();
+    try {
+        document.execCommand("copy");
+        copyBtn.textContent = "✅ 已复制";
+        setTimeout(() => copyBtn.textContent = "📋 复制JSON", 2000);
+    } catch (err) {
+        copyBtn.textContent = "❌ 复制失败";
+        setTimeout(() => copyBtn.textContent = "📋 复制JSON", 1500);
+    }
+    document.body.removeChild(textarea);
+}
+
+toggleViewBtn.addEventListener("click", () => {
+    prettyMode = !prettyMode;
+    updateJsonDisplay();
+    toggleViewBtn.textContent = prettyMode ? "🔄 紧凑视图" : "🔄 格式化视图";
+});
+
+function showError(msg) {
+    errorMsg.textContent = "❌ " + msg;
+    errorMsg.style.display = "block";
+}
+</script>
+</body>
+</html>
